@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Employee Training Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1d2330;--mut:#667085;--bd:#e2e5ea;--pri:#2457d6;--ok:#15803d;--okbg:#dcfce7;--wip:#b45309;--wipbg:#fef3c7;--pen:#475467;--penbg:#eef0f3;--lock:#9aa1ad}
+@media(prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b1f29;--tx:#e8eaf0;--mut:#9aa3b5;--bd:#2c3240;--pri:#6b93ff;--ok:#4ade80;--okbg:#14301f;--wip:#fbbf24;--wipbg:#35290c;--pen:#b4bccb;--penbg:#262b37;--lock:#6b7385}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--tx);padding:20px}
+h1{font-size:20px;margin:0 0 4px}.sub{color:var(--mut);margin-bottom:16px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 16px;min-width:130px}
+.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:12px}
+input,select,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:7px;padding:7px 10px}
+button{cursor:pointer}button.p{background:var(--pri);border-color:var(--pri);color:#fff}
+button.x{color:#c0392b;padding:3px 8px}
+label.chk{display:flex;align-items:center;gap:6px;color:var(--mut)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:1250px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{background:var(--penbg);font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+td select{width:118px;font-size:13px;font-weight:600}
+td select.Pending{background:var(--penbg);color:var(--pen)}
+td select.In-Progress{background:var(--wipbg);color:var(--wip)}
+td select.Completed{background:var(--okbg);color:var(--ok)}
+td select:disabled{opacity:.45;color:var(--lock)}
+td input[type=date]{width:140px;font-size:13px;padding:4px 6px}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:9}
+#dlg .box{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:20px;max-width:360px}
+#dlg p{margin:0 0 14px}
+button:disabled{opacity:.5;cursor:default}
+.dt{margin-top:4px;display:block;font-size:11px;color:var(--mut)}
+.prog{width:90px;height:8px;background:var(--penbg);border-radius:6px;overflow:hidden;display:inline-block;vertical-align:middle}
+.prog i{display:block;height:100%;background:var(--ok)}
+.badge{padding:2px 9px;border-radius:12px;font-size:12px;font-weight:600}
+.badge.Completed{background:var(--okbg);color:var(--ok)}.badge.In-Progress{background:var(--wipbg);color:var(--wip)}.badge.Not-Started{background:var(--penbg);color:var(--pen)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>Employee Training Tracker</h1>
+<div class="sub">Update each stage as the employee completes it. Import or export Excel any time.</div>
+<div class="stats" id="stats"></div>
+
+<div class="card bar">
+  <input id="eid" placeholder="Employee ID" style="width:120px">
+  <input id="ename" placeholder="Employee name" style="width:190px">
+  <input id="edes" placeholder="Designation" style="width:170px">
+  <label class="chk">Joining date <input id="ejoin" type="date"></label>
+  <button class="p" onclick="addEmp()">+ Add employee</button>
+</div>
+
+<div class="bar">
+  <input id="q" placeholder="Search ID, name, designation…" oninput="render()" style="width:260px">
+  <select id="m" onchange="render()"></select>
+  <select id="f" onchange="render()"><option value="">All statuses</option><option>Not Started</option><option>In Progress</option><option>Completed</option></select>
+  <label class="chk"><input type="checkbox" id="seq" checked onchange="render()"> Enforce stage order</label>
+  <span style="flex:1"></span>
+  <button onclick="document.getElementById('file').click()">⬆ Import Excel</button>
+  <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden onchange="importXl(event)">
+  <button class="p" onclick="exportXl()">⬇ Export to Excel</button>
+  <button id="delsel" onclick="delSel()" disabled>🗑 Delete selected (0)</button>
+  <button onclick="clearAll()">Clear all records</button>
+</div>
+
+<div class="wrap"><table id="tbl"></table></div>
+<div id="dlg" style="display:none"><div class="box"><p id="dmsg"></p><button id="dno">Cancel</button> <button id="dyes" class="p">Delete</button></div></div>
+
+<script>
+var COMPS=["Presentation","Mock Call","Mock Call 2","Final Mock Call","Demo","Internal Demo"];
+var OPTS=["Pending","In Progress","Completed"];
+var KEY="trainingTrackerV1";
+var rows=[],sel={},vis=[];
+try{rows=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){rows=[]}
+
+function save(){try{localStorage.setItem(KEY,JSON.stringify(rows))}catch(e){}}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function today(){return new Date().toISOString().slice(0,10)}
+function newRow(id,n,d,j){var r={id:id,name:n,des:d,join:j||"",s:{},d:{}};COMPS.forEach(function(c){r.s[c]="Pending";r.d[c]=""});return r}
+function done(r){return COMPS.filter(function(c){return r.s[c]==="Completed"}).length}
+function overall(r){var n=done(r);if(n===COMPS.length)return"Completed";if(n>0||COMPS.some(function(c){return r.s[c]==="In Progress"}))return"In Progress";return"Not Started"}
+
+function addEmp(){
+  var id=eid.value.trim(),n=ename.value.trim(),d=edes.value.trim(),j=ejoin.value;
+  if(!id||!n||!j){alert("Employee ID, name and joining date are required.");return}
+  if(rows.some(function(r){return r.id===id})){alert("This Employee ID already exists.");return}
+  rows.push(newRow(id,n,d,j));eid.value=ename.value=edes.value="";save();render();
+}
+function setJoin(i,v){rows[i].join=v;save();render()}
+function normDate(v){
+  v=String(v).trim();if(/^\d{4}-\d{2}-\d{2}$/.test(v))return v;
+  var d=new Date(v);if(isNaN(d))return"";
+  return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2);
+}
+function mkey(r){return r.join?r.join.slice(0,7):"none"}
+function mlabel(k){if(k==="none")return"No joining date";var p=k.split("-");return new Date(+p[0],+p[1]-1,1).toLocaleString("en",{month:"long",year:"numeric"})}
+function buildMonths(){
+  var sel=document.getElementById("m"),cur=sel.value,cnt={};
+  rows.forEach(function(r){var k=mkey(r);cnt[k]=(cnt[k]||0)+1});
+  var ks=Object.keys(cnt).filter(function(k){return k!=="none"}).sort().reverse();
+  if(cnt.none)ks.push("none");
+  sel.innerHTML='<option value="">All joining months</option>'+ks.map(function(k){return'<option value="'+k+'">'+mlabel(k)+" ("+cnt[k]+")</option>"}).join("");
+  sel.value=ks.indexOf(cur)>=0?cur:"";
+}
+function ask(msg,ok){
+  var d=document.getElementById("dlg");document.getElementById("dmsg").textContent=msg;d.style.display="flex";
+  document.getElementById("dyes").onclick=function(){d.style.display="none";ok()};
+  document.getElementById("dno").onclick=function(){d.style.display="none"};
+}
+function delEmp(i){var r=rows[i];ask("Delete "+r.name+" ("+r.id+") from the record?",function(){delete sel[r.id];rows.splice(i,1);save();render()})}
+function tog(i,v){sel[rows[i].id]=v;render()}
+function selAll(v){vis.forEach(function(id){sel[id]=v});render()}
+function delSel(){
+  var ids=Object.keys(sel).filter(function(k){return sel[k]});if(!ids.length)return;
+  ask("Delete "+ids.length+" selected employee(s)?",function(){rows=rows.filter(function(r){return ids.indexOf(r.id)<0});sel={};save();render()});
+}
+function clearAll(){if(!rows.length)return;ask("Delete ALL "+rows.length+" employee records? Export to Excel first if you need a backup.",function(){rows=[];sel={};save();render()})}
+function setF(i,k,v){rows[i][k]=v.trim();save()}
+function setDate(i,c,v){rows[i].d[c]=v;save();render()}
+
+function setStatus(i,c,v){
+  var r=rows[i];r.s[c]=v;
+  r.d[c]=v==="Completed"?(r.d[c]||today()):"";
+  if(document.getElementById("seq").checked&&v!=="Completed"){
+    // reopening a stage resets later stages
+    for(var k=COMPS.indexOf(c)+1;k<COMPS.length;k++){r.s[COMPS[k]]="Pending";r.d[COMPS[k]]=""}
+  }
+  if(v==="Completed"&&document.getElementById("seq").checked){
+    // auto-start next stage
+    var nx=COMPS[COMPS.indexOf(c)+1];
+    if(nx&&r.s[nx]==="Pending")r.s[nx]="In Progress";
+  }
+  save();render();
+}
+
+function render(){
+  var q=document.getElementById("q").value.toLowerCase(),f=document.getElementById("f").value,seq=document.getElementById("seq").checked;
+  vis=[];buildMonths();var mv=document.getElementById("m").value;
+  var pool=rows.filter(function(r){return !mv||mkey(r)===mv});
+  var tot=pool.length,c=0,w=0,n=0;
+  pool.forEach(function(r){var o=overall(r);if(o==="Completed")c++;else if(o==="In Progress")w++;else n++});
+  document.getElementById("stats").innerHTML=
+    [["Total employees",tot],["Not started",n],["In progress",w],["Completed",c]].map(function(x){return'<div class="stat"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>'}).join("");
+  var h='<thead><tr><th><input type="checkbox" onchange="selAll(this.checked)"></th><th>Employee ID</th><th>Employee Name</th><th>Designation</th><th>Joining Date</th>'+COMPS.map(function(x){return"<th>"+x+"</th>"}).join("")+'<th>Progress</th><th>Status</th></tr></thead><tbody>';
+  var shown=0;
+  rows.forEach(function(r,i){
+    var o=overall(r);
+    if(mv&&mkey(r)!==mv)return;
+    if(f&&o!==f)return;
+    if(q&&(r.id+" "+r.name+" "+r.des).toLowerCase().indexOf(q)<0)return;
+    shown++;
+    var p=Math.round(done(r)/COMPS.length*100);
+    vis.push(r.id);
+    h+='<tr><td><input type="checkbox" '+(sel[r.id]?"checked":"")+' onchange="tog('+i+',this.checked)"> <button class="x" title="Delete employee" onclick="delEmp('+i+')">🗑</button></td><td>'+esc(r.id)+'</td><td><input value="'+esc(r.name)+'" onchange="setF('+i+',\'name\',this.value)" style="width:170px"></td><td><input value="'+esc(r.des)+'" onchange="setF('+i+',\'des\',this.value)" style="width:150px"></td><td><input type="date" value="'+esc(r.join)+'" onchange="setJoin('+i+',this.value)"> <button class="x" title="Clear date" onclick="setJoin('+i+',\'\')">✕</button></td>';
+    COMPS.forEach(function(cp,k){
+      var locked=seq&&k>0&&r.s[COMPS[k-1]]!=="Completed";
+      var v=r.s[cp];
+      h+='<td><select class="'+v.replace(" ","-")+'" '+(locked?"disabled":"")+' onchange="setStatus('+i+',\''+cp+'\',this.value)">'+
+        OPTS.map(function(op){return"<option"+(op===v?" selected":"")+">"+op+"</option>"}).join("")+"</select>"+
+        (v==="Completed"?'<input type="date" class="dt" title="Completion date" value="'+esc(r.d[cp])+'" onchange="setDate('+i+',\''+cp+'\',this.value)">':"")+"</td>";
+    });
+    h+='<td><span class="prog"><i style="width:'+p+'%"></i></span> '+p+'%</td><td><span class="badge '+o.replace(" ","-")+'">'+o+'</span></td></tr>';
+  });
+  if(!shown)h+='<tr><td colspan="'+(COMPS.length+7)+'" class="empty">No employees to show. Add one above or import an Excel file.</td></tr>';
+  document.getElementById("tbl").innerHTML=h+"</tbody>";
+  var nsel=Object.keys(sel).filter(function(k){return sel[k]}).length,b=document.getElementById("delsel");
+  b.textContent="🗑 Delete selected ("+nsel+")";b.disabled=!nsel;
+}
+
+function exportXl(){
+  if(typeof XLSX==="undefined"){alert("Excel library did not load. Check your internet connection.");return}
+  var data=rows.map(function(r){
+    var o={"Employee ID":r.id,"Employee Name":r.name,"Designation":r.des,"Joining Date":r.join||""};
+    COMPS.forEach(function(c){o[c]=r.s[c]});
+    COMPS.forEach(function(c){o[c+" Date"]=r.d[c]});
+    o["Progress %"]=Math.round(done(r)/COMPS.length*100);
+    o["Overall Status"]=overall(r);
+    return o;
+  });
+  var ws=XLSX.utils.json_to_sheet(data);
+  ws["!cols"]=[{wch:12},{wch:22},{wch:20},{wch:14}].concat(COMPS.map(function(){return{wch:16}}),COMPS.map(function(){return{wch:18}}),[{wch:11},{wch:15}]);
+  var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Training Tracker");
+  XLSX.writeFile(wb,"Training_Tracker_"+today()+".xlsx");
+}
+
+function importXl(e){
+  var file=e.target.files[0];if(!file)return;
+  var fr=new FileReader();
+  fr.onload=function(ev){
+    try{
+      var wb=XLSX.read(ev.target.result,{type:"array"});
+      var list=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:false});
+      var added=0,upd=0;
+      list.forEach(function(x){
+        var id=String(x["Employee ID"]||"").trim();if(!id)return;
+        var r=rows.filter(function(y){return y.id===id})[0];
+        if(!r){r=newRow(id,"","");rows.push(r);added++}else upd++;
+        r.name=String(x["Employee Name"]||r.name);r.des=String(x["Designation"]||r.des);
+        if(x["Joining Date"])r.join=normDate(x["Joining Date"])||r.join||"";
+        COMPS.forEach(function(c){
+          var v=String(x[c]||"").trim().toLowerCase();
+          r.s[c]=/^(done|complete)/.test(v)?"Completed":/progress|wip/.test(v)?"In Progress":"Pending";
+          r.d[c]=r.s[c]==="Completed"?String(x[c+" Date"]||r.d[c]||today()):"";
+        });
+      });
+      save();render();alert("Import finished: "+added+" added, "+upd+" updated.");
+    }catch(err){alert("Could not read this file.")}
+    e.target.value="";
+  };
+  fr.readAsArrayBuffer(file);
+}
+document.getElementById("ejoin").value=today();
+render();
+</script>
+</body>
+</html>

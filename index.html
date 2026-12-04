@@ -23,7 +23,9 @@ button.x{color:#c0392b;padding:3px 8px}
 label.chk{display:flex;align-items:center;gap:6px;color:var(--mut)}
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:10px}
 table{border-collapse:collapse;width:100%;min-width:1250px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th,td{padding:8px 10px;border:1px solid var(--bd);text-align:left;white-space:nowrap;vertical-align:top}
+th{vertical-align:middle}
+.l1{height:32px;display:flex;align-items:center;gap:6px}
 th{background:var(--penbg);font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
 td select{width:118px;font-size:13px;font-weight:600}
 td select.Pending{background:var(--penbg);color:var(--pen)}
@@ -167,7 +169,7 @@ function render(){
     shown++;
     var p=Math.round(done(r)/COMPS.length*100);
     vis.push(r.id);
-    h+='<tr><td><input type="checkbox" '+(sel[r.id]?"checked":"")+' onchange="tog('+i+',this.checked)"> <button class="x" title="Delete employee" onclick="delEmp('+i+')">🗑</button></td><td>'+esc(r.id)+'</td><td><input value="'+esc(r.name)+'" onchange="setF('+i+',\'name\',this.value)" style="width:170px"></td><td><input value="'+esc(r.des)+'" onchange="setF('+i+',\'des\',this.value)" style="width:150px"></td><td><input type="date" value="'+esc(r.join)+'" onchange="setJoin('+i+',this.value)"> <button class="x" title="Clear date" onclick="setJoin('+i+',\'\')">✕</button></td>';
+    h+='<tr><td><div class="l1"><input type="checkbox" '+(sel[r.id]?"checked":"")+' onchange="tog('+i+',this.checked)"> <button class="x" title="Delete employee" onclick="delEmp('+i+')">🗑</button></div></td><td><div class="l1">'+esc(r.id)+'</div></td><td><input value="'+esc(r.name)+'" onchange="setF('+i+',\'name\',this.value)" style="width:170px"></td><td><input value="'+esc(r.des)+'" onchange="setF('+i+',\'des\',this.value)" style="width:150px"></td><td><input type="date" value="'+esc(r.join)+'" onchange="setJoin('+i+',this.value)"> <button class="x" title="Clear date" onclick="setJoin('+i+',\'\')">✕</button></td>';
     COMPS.forEach(function(cp,k){
       var locked=seq&&k>0&&r.s[COMPS[k-1]]!=="Completed";
       var v=r.s[cp];
@@ -175,7 +177,7 @@ function render(){
         OPTS.map(function(op){return"<option"+(op===v?" selected":"")+">"+op+"</option>"}).join("")+"</select>"+
         (v==="Completed"?'<span class="lb">Completed on</span><input type="date" class="dt" title="Completion date" value="'+esc(r.d[cp])+'" onchange="setDate('+i+',\''+cp+'\',this.value)">':"")+(v!=="Pending"?'<span class="lb">Trainer</span><input class="tr" list="trainers" placeholder="Trainer name" value="'+esc(r.t&&r.t[cp])+'" onchange="setTrainer('+i+',\''+cp+'\',this.value)">':"")+"</td>";
     });
-    h+='<td><span class="prog"><i style="width:'+p+'%"></i></span> '+p+'%</td><td><span class="badge '+o.replace(" ","-")+'">'+o+'</span></td></tr>';
+    h+='<td><div class="l1"><span class="prog"><i style="width:'+p+'%"></i></span> '+p+'%</div></td><td><div class="l1"><span class="badge '+o.replace(" ","-")+'">'+o+'</span></div></td></tr>';
   });
   if(!shown)h+='<tr><td colspan="'+(COMPS.length+7)+'" class="empty">No employees to show. Add one above or import an Excel file.</td></tr>';
   document.getElementById("tbl").innerHTML=h+"</tbody>";
